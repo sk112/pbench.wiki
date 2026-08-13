@@ -2,7 +2,7 @@ This page covers how to build, test, and contribute to PBench.
 
 ## Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - Python 3 (required by some benchmark test fixtures that use shell script hooks)
 
 ## Building
@@ -11,11 +11,28 @@ This page covers how to build, test, and contribute to PBench.
 go build ./...
 ```
 
+Optional features are behind build tags. Build through the Makefile to enable them:
+
+```bash
+make TAGS=snowflake          # Snowflake engine and run recorder
+make TAGS=influx             # InfluxDB run recorder
+make TAGS=influx,snowflake   # both
+
+# In Linux
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags=snowflake -o pbench_linux_amd64
+```
+
+See [Build Tags](Development#build-tags) for the full list.
+
 ## Running Tests
 
 ```bash
 # Run all tests
 go test ./... -race -count=1 -timeout 120s
+
+# Run the tests behind a build tag. The tagged and untagged builds are different code, so
+# each needs its own run
+go test -tags=snowflake ./... -race -count=1
 
 # Run a single test
 go test ./... -run TestFunctionName -race -count=1
@@ -34,6 +51,10 @@ go tool cover -func=coverage.out | grep total
 go vet ./...
 gofmt -w .
 staticcheck ./...
+
+# Also lint the tagged builds, which the untagged run does not see
+go vet -tags=snowflake ./...
+staticcheck -tags=snowflake ./...
 ```
 
 ## Continuous Integration
@@ -154,12 +175,14 @@ defer mock.Close()
 
 stage, _, _ := ParseStageGraphFromFile("path/to/stage.json")
 stage.InitStates()
-stage.States.NewClient = func() *presto.Client {
+stage.States.NewClient = func() engine.Client {
     client, _ := presto.NewClient(mock.URL())
-    return client
+    return engine.NewPrestoClient(client)
 }
 stage.Run(context.Background())
 ```
+
+`States.NewClient` returns an `engine.Client`, not a `*presto.Client`, so a mock Presto client has to be wrapped in the Presto adapter. See [Query Engines](Development#query-engines).
 
 ## Releasing
 
@@ -208,6 +231,7 @@ pbench/
     genddl/                # pbench genddl implementation
     queryplan/             # pbench queryplan implementation
   stage/                   # Stage graph parsing, execution, run recorders
+  engine/                  # Query engine abstraction (Presto adapter, Snowflake client)
   prestoapi/               # Query unmarshalling, SQL splitter, plan node parsing
   utils/                   # Shared utilities (ORM, Row, PrestoFlags, etc.)
   log/                     # Logging wrapper (zerolog)
@@ -218,8 +242,27 @@ pbench/
 
 ### Build Tags
 
-- `influx` — Enables InfluxDB run recorder (`stage/influx_run_recorder.go`). Without this tag, a no-op stub is used.
+- `influx` — Enables InfluxDB run recorder (`stage/influx_run_recorder.go`). Without this tag, a stub is used.
+- `snowflake` — Enables `--engine snowflake` (`engine/snowflake.go`) and the Snowflake run recorder (`stage/snowflake_run_recorder.go`). Opt-in because the Snowflake driver pulls in a large dependency tree (Arrow, the AWS and Azure SDKs, OpenTelemetry) that nothing else needs. Without this tag, stubs in `engine/no_snowflake.go` and `stage/no_snowflake.go` are used.
 - `experimental` — Enables experimental commands (e.g., `pbench round`).
+
+A stub is not a no-op: `stage.NotSupportedRecorder` fails at `Start`, which aborts the run, so a benchmark configured to publish its results never quietly runs without doing so. `engine/snowflake_config.go` is deliberately outside the tag and free of any Snowflake driver import, so config parsing and validation still work in a default build.
+
+### Query Engines
+
+Stages submit queries through the `engine.Client` interface rather than talking to a Presto client directly. `--engine` selects the implementation, `cmd/run/main.go:prepareEngine` builds the factory, and `SharedStageStates.NewClient` holds it. Every client created during a run is tracked and closed when the run ends.
+
+Two parts of the contract are easy to get wrong when adding an engine or a caller:
+
+- `Client.Submit` may return a non-nil `Result` **together with** a non-nil error, because both engines can report a query id for a query that failed. Callers read the id off the result before checking the error.
+- `Batch.ColumnMetadata` is an `any` that is serialized verbatim, so Presto's own `[]presto.Column` reaches the `.cols.json` file unchanged.
+
+The Snowflake client differs from the Presto client in two ways that affect benchmark numbers:
+
+- A Snowflake connection is a pool, so a later query may land on a different connection than an `ALTER SESSION` did. All session state — database, schema, warehouse, role, time zone, session parameters, query tag — is instead baked into the DSN and applied by the driver on every login, and connecting is deferred until the first query so a stage can finish configuring the session first.
+- `USE_CACHED_RESULT` is disabled by default. With Snowflake's result cache on, a repeated query returns without running, so warm runs would measure the cache.
+
+The Snowflake run recorder also does not mirror the MySQL recorder's write pattern. MySQL inserts a row and updates the run's counters after every query; on Snowflake that would be two round trips of a few hundred milliseconds each per query, which is enough to show up in the benchmark's own timings, and would rewrite the run table's micro-partitions repeatedly. Query rows are buffered and inserted in batches instead, and the run summary is written once at the end. Run ids come from a sequence because the Snowflake driver has no `LastInsertId()`.
 
 ## Command Architecture
 
@@ -242,7 +285,7 @@ This could potentially be extracted into a shared `WorkerPool` utility if more c
 
 | Command | Notes |
 |---------|-------|
-| **run** | Delegates orchestration to `stage/` package. Cleanest separation of concerns. `prepareClient()` auto-detects catalog/schema/timezone mismatches and creates a new client when needed. |
+| **run** | Delegates orchestration to `stage/` package. Cleanest separation of concerns. `prepareClient()` auto-detects catalog/schema/timezone mismatches and creates a new client when needed. `prepareEngine()` resolves `--engine` into the client factory the stages use, and fails at startup rather than on the first query of every stage. |
 | **forward** | Most complex command — polls source cluster, filters/transforms queries, forwards to N target clusters with a query cache for cancellation propagation. |
 | **loadjson** | Creates a pseudo-stage to reuse run recorder infrastructure. Uses `syncedTime` to infer run start/end from individual query timestamps. |
 | **save** | `handleQueryError` in `table_summary.go` returns `(retry, fatal)` — callers decide whether to retry or abort. Fatal errors from metadata queries (SHOW CREATE TABLE, SHOW STATS, DESCRIBE) stop the current table; non-fatal errors in partition loops are retried. |

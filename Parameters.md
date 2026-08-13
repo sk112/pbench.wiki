@@ -28,6 +28,8 @@ This parameter and its value are inherited by child stages. Set the parameter to
 
 Set the catalog for queries in `queries` and `query_files`. 
 
+With `--engine snowflake`, this selects the Snowflake database. See [Running a Benchmark Against Snowflake](Configuring-PBench#running-a-benchmark-against-snowflake).
+
 `catalog` and `schema` cannot be set to `null`. 
 
 This parameter and its value are inherited by child stages. 
@@ -344,6 +346,8 @@ Set `save_json` to `true` to save a successful query's JSON after the query is e
 
 A failed query also saves the error information for the query in a file named `[query_name].error.json`.
 
+With `--engine snowflake` the file holds Snowflake's `QUERY_HISTORY` row and `GET_QUERY_OPERATOR_STATS` output for the query instead of Presto's query JSON, so its contents are shaped differently.
+
 This parameter and its value are inherited by child stages. Set the parameter to `null` in a stage to unset the value inherited from a parent stage.
 
 **Example:** 
@@ -380,6 +384,8 @@ The file name format uses the naming process as described in [PBench Output File
 
 Set the schema for queries in `queries` and `query_files`. 
 
+With `--engine snowflake`, this selects the Snowflake schema.
+
 `catalog` and `schema` cannot be set to `null`. 
 
 This parameter and its value are inherited by child stages. 
@@ -403,6 +409,8 @@ If a child stage sets a different `catalog`, `schema`, or `timezone` than what t
 **Definition**
 
 Session properties passed to Presto. 
+
+With `--engine snowflake`, these are applied as Snowflake session parameters when the client logs in, and take precedence over the `params` in the Snowflake connection config.
 
 This parameter and its value are inherited by child stages. 
 
@@ -683,6 +691,8 @@ The entire execution is reproducible from the single run-level `--rand-seed` val
 The value of `timezone_string` can be any value in the Time Zone ID column of [Time Zone ID](https://docs.oracle.com/middleware/12211/wcs/tag-ref/MISC/TimeZones.html). 
 
 The default value of `timezone` is the user's local timezone. 
+
+With `--engine snowflake`, this sets the `TIMEZONE` session parameter.
 
 If a child stage sets a different `catalog`, `schema`, or `timezone` than what the inherited client has, a new client is automatically created. You can also use `start_on_new_client = true` to force a new client (e.g., to get fresh session params).
 

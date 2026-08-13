@@ -14,4 +14,7 @@ To install PBench, follow these steps.
 
    `tar -xf pbench_darwin_arm64.tar.gz`
 
+**_NOTE:_**  
+The released binaries do not include the optional features that live behind build tags — the Snowflake engine and run recorder (`snowflake`) and the InfluxDB run recorder (`influx`). To use those, build from source with `make TAGS=snowflake` or `make TAGS=influx,snowflake`. See [Build Tags](Development#build-tags).
+
 To configure PBench, see [Configuring PBench](Configuring-PBench).

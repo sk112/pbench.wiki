@@ -319,6 +319,63 @@ Use `--extract-plan` to extract the query plan JSON from each query info file an
 
 The input files are Presto query info JSON files, which are the responses from the Presto `/v1/query/{queryId}` API endpoint. These are also the files saved by `pbench run` when [`save_json`](https://github.com/prestodb/pbench/blob/main/benchmarks/save_json.json) is enabled.
 
+### Loading Snowflake Query Info Files
+
+`pbench loadjson` also loads the query info files written by a `pbench run --engine snowflake` with [`save_json`](Parameters#save_json) enabled, into the same MySQL event listener tables. There is no flag for this: the two file formats have nothing in common but the query id, so each file is routed by its shape, and a directory holding files from both engines loads in one pass. This is what makes a Snowflake benchmark visible in a Grafana dashboard built on the `presto_query_*` tables.
+
+```bash
+pbench run --engine snowflake --engine-config snowflake.json benchmarks/tpch/tpch.json
+pbench loadjson --mysql mysql.json --record-run -c "snowflake medium" pbench-runs/<run name>/
+```
+
+**_NOTE:_**
+The `presto_query_*` event listener tables are **not** created automatically. Unlike `pbench_runs`, `pbench_queries` and `pbench_clusters`, which the MySQL run recorder creates on demand, these five tables come from [`stage/event_listener_ddl.sql`](https://github.com/prestodb/pbench/blob/main/stage/event_listener_ddl.sql) and have to be applied once by hand. If they are missing, the load creates the run row and then fails per file with `Error 1146 (42S02): Table '<database>.presto_query_statistics' doesn't exist`. The shipped DDL is qualified to a `presto_benchmarks` schema, so strip the prefix if your database is named something else:
+
+```bash
+sed 's/presto_benchmarks\.//g' stage/event_listener_ddl.sql | mysql <your database>
+```
+
+Point `loadjson` at the run's output directory, not at individual files — the directory walk loads `*.json` and skips the `.output`, `.cols.json`, `.csv` and `.log` files a stage writes alongside them. A file named explicitly on the command line is always attempted, whatever it is called.
+
+**_NOTE:_**
+Use `--record-run` only when `loadjson` is the only thing recording the run. If the benchmark itself already ran with `pbench run --mysql`, the run summary exists with unprefixed query ids, while `--record-run` inserts a **second** `pbench_runs` row and prefixes `<run name>_` onto every query id in both `pbench_queries` and the event listener tables. Both halves are internally consistent, but they will not join to the run already recorded. In that case load without `--record-run`, so the `presto_query_*` rows keep the raw query ids and attach to the existing `pbench_queries` rows.
+
+Snowflake reports a smaller set of measurements than Presto does, so the columns it cannot fill are left `NULL` rather than set to zero — a dashboard charting an unavailable metric shows a gap instead of a flat line at zero. `QUERY_HISTORY` has no CPU or memory accounting at all, so these columns can never be populated from Snowflake:
+
+* every `*_cpu_*` column, including `total_split_cpu_time_ms`, `bytes_per_cpu_sec` and `rows_per_cpu_sec`
+* every memory column: `peak_user_memory_bytes`, `peak_total_memory_bytes`, `peak_task_total_memory`, `peak_task_user_memory`, `peak_node_total_memory`, `cumulative_memory`, `cumulative_total_memory`
+* `splits`, `analysis_time_ms`, `written_intermediate_bytes`
+* `written_bytes` — `INFORMATION_SCHEMA.QUERY_HISTORY` has no `BYTES_WRITTEN` column. Its `BYTES_WRITTEN_TO_RESULT` is the size of the result set, which is already `output_bytes`.
+* `error_code_name`, `error_category`, `failure_type`, `failures_json`, `failure_task`, `failure_host`, `warnings_json`
+* the client identity columns: `remote_client_address`, `user_agent`, `client_info`, `resource_group_name`, `session_properties_json`, `resource_estimates`
+
+What does get filled, and from where:
+
+| Column | Snowflake source |
+|--------|------------------|
+| `query`, `query_type` | `QUERY_TEXT`, `QUERY_TYPE` |
+| `catalog_name`, `schema_name` | `DATABASE_NAME`, `SCHEMA_NAME` |
+| `environment` | `WAREHOUSE_NAME` — the warehouse takes the place of Presto's cluster name, since warehouse size is usually what a Snowflake benchmark varies |
+| `user`, `principal` | `USER_NAME`, `ROLE_NAME` |
+| `source`, `client_tags` | `QUERY_TAG`, which `pbench run` sets to `<run name>,<stage id>` |
+| `server_version`, `transaction_id` | `RELEASE_VERSION`, `TRANSACTION_ID` |
+| `create_time`, `end_time` | `START_TIME`, `END_TIME` |
+| `execution_start_time` | derived: `START_TIME` plus compilation and queueing time, which is the closest Snowflake gets to reporting it |
+| `query_state` | `EXECUTION_STATUS`, mapped to `FINISHED`/`FAILED` so dashboards can filter on one value |
+| `failure_message`, `error_code` | `ERROR_MESSAGE`, `ERROR_CODE` |
+| `query_wall_time_ms`, `query_execution_time_ms`, `planning_time_ms` | `TOTAL_ELAPSED_TIME`, `EXECUTION_TIME`, `COMPILATION_TIME` — already in milliseconds |
+| `queued_time_ms` | the sum of `QUEUED_PROVISIONING_TIME`, `QUEUED_REPAIR_TIME` and `QUEUED_OVERLOAD_TIME` |
+| `total_bytes`, `bytes_per_sec` | `BYTES_SCANNED`, and that divided by execution time |
+| `output_rows`, `output_bytes` | `ROWS_PRODUCED`, `BYTES_WRITTEN_TO_RESULT` |
+| `written_rows` | the sum of whichever of `ROWS_INSERTED`, `ROWS_UPDATED`, `ROWS_DELETED` and `ROWS_UNLOADED` the account reports |
+| `total_rows`, `stage_count` | derived from the operator stats: the rows through the table scans, and the number of steps |
+
+`GET_QUERY_OPERATOR_STATS` fills `presto_query_operator_stats`, with Snowflake's step in place of Presto's stage: `STEP_ID` becomes `stage_id`, `OPERATOR_ID` becomes `operator_id`, and `pipeline_id` is always `0` because Snowflake has no pipeline concept and the column is part of the primary key. Input and output rows and bytes map directly. `OPERATOR_ATTRIBUTES` and `EXECUTION_TIME_BREAKDOWN` are stored as JSON in the `info` and `runtime_stats` text columns rather than being flattened into columns that do not exist. `presto_query_stage_stats` gets a per-step rollup of the operator byte counters.
+
+**_NOTE:_** `GET_QUERY_OPERATOR_STATS` returns nothing for queries that finish in under roughly 100 milliseconds, and the whole lookup can time out — see [`query_info_timeout_seconds`](Configuring-PBench#snowflake). A file whose `QUERY_HISTORY` lookup failed holds a `query_history_error` instead of the row, and `loadjson` skips it with an error in the log, because every column but the query id would be `NULL`.
+
+`--extract-plan` does nothing for these files. Snowflake exposes a query profile through Snowsight rather than as a plan document PBench can download, so `loadjson` logs a warning and loads the file as usual.
+
 ### Examples
 
 Load query JSON files into a MySQL database and record the run:
@@ -479,6 +536,18 @@ pbench run \
   benchmarks/c1w2.json \
   -s http://presto-server:8080
 ```
+
+Run a benchmark against an external Snowflake account and record the results into the same account (requires a binary built with `make TAGS=snowflake`):
+
+```bash
+pbench run \
+  --engine snowflake \
+  --snowflake snowflake.json \
+  -c "BENCH_WH medium" \
+  benchmarks/tpch/tpch.json
+```
+
+See [Running a Benchmark Against Snowflake](Configuring-PBench#running-a-benchmark-against-snowflake).
 
 The stage JSON files are composable building blocks. See the [`benchmarks/`](https://github.com/prestodb/pbench/tree/main/benchmarks) directory for the full set of available configurations, including:
 

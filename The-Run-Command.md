@@ -9,20 +9,23 @@ Usage:
   pbench run [flags] [list of root-level benchmark stage JSON files]
 
 Flags:
-  -c, --comment string       Add a comment to this run (optional)
-      --force-https          Force all API requests to use HTTPS
-  -h, --help                 help for run
-      --influx string        InfluxDB connection config for run recorder (optional)
-      --mysql string         MySQL connection config for run recorder (optional)
-  -n, --name string          Assign a name to this run. (default: "<main stage name>_<current time>")
-  -o, --output-path string   Output directory path (default "current directory")
-  -p, --password string      Presto user password (optional)
-      --pulumi string        (only works when a MySQL run recorder is specified) Pulumi API config for storing deployment details with MySQL (optional)
-  -k, --rand-skip int        Skip the first N random selections from the sequence (optional)
-  -e, --seed int             Random seed for randomized execution (default <current time in microseconds>)
-  -s, --server string        Presto server address (default "http://127.0.0.1:8080")
-      --trino                Use Trino protocol
-  -u, --user string          Presto user name (default "pbench")
+  -c, --comment string         Add a comment to this run (optional)
+      --engine string          Query engine to run the benchmark against: presto, trino, or snowflake (default "presto")
+      --engine-config string   Connection config for the query engine. Required by --engine snowflake unless --snowflake is given (optional)
+      --force-https            Force all API requests to use HTTPS
+  -h, --help                   help for run
+      --influx string          InfluxDB connection config for run recorder (optional)
+      --mysql string           MySQL connection config for run recorder (optional)
+  -n, --name string            Assign a name to this run. (default: "<main stage name>_<current time>")
+  -o, --output-path string     Output directory path (default "current directory")
+  -p, --password string        Presto user password (optional)
+      --pulumi string          (only works when a MySQL run recorder is specified) Pulumi API config for storing deployment details with MySQL (optional)
+  -k, --rand-skip int          Skip the first N random selections from the sequence (optional)
+  -e, --seed int               Random seed for randomized execution (default <current time in microseconds>)
+  -s, --server string          Presto server address (default "http://127.0.0.1:8080")
+      --snowflake string       Snowflake connection config for run recorder (optional)
+      --trino                  Use Trino protocol
+  -u, --user string            Presto user name (default "pbench")
 ```
 **_NOTE:_**
 (OS X only)
@@ -40,7 +43,21 @@ For more information, see  [Open a Mac app from an unidentified developer](https
 
 ### `-c, --comment string` (optional)
 
-Add a comment to this run that is saved to a MySQL or InfluxDB database. Must use `--influx string` or `--mysql string` with `-c`.
+Add a comment to this run that is saved to a MySQL, InfluxDB, or Snowflake database. Must use `--influx string`, `--mysql string`, or `--snowflake string` with `-c`.
+
+### `--engine string`
+
+The query engine to run the benchmark against: `presto` (the default), `trino`, or `snowflake`.
+
+`presto` and `trino` use the Presto server given by `-s, --server`. Note that `--engine trino` and `--trino` are the same thing — both select the Trino protocol.
+
+`snowflake` runs the benchmark against an external Snowflake account instead of a Presto server, and needs a connection config from `--engine-config` or `--snowflake`. It is only available in a binary built with the `snowflake` build tag; otherwise `pbench run` exits with a message telling you to rebuild. See [Running a Benchmark Against Snowflake](Configuring-PBench#running-a-benchmark-against-snowflake).
+
+### `--engine-config string` (optional)
+
+Connection configuration for the engine selected by `--engine`. Required by `--engine snowflake` unless `--snowflake` is given, in which case the Snowflake run recorder's config is used for the connection too — running a benchmark against an account and recording the results into it usually means the same account.
+
+Not used by `--engine presto` or `--engine trino`, which are configured with `-s`, `-u`, `-p`, and `--force-https`.
 
 ### `--force-https`
 
@@ -97,6 +114,16 @@ The default seed value is the current time in microseconds (`time.Now().UnixMicr
 ### `-s, --server string`
 
 The Presto server address. The default is `http://127.0.0.1:8080`.
+
+Ignored by `--engine snowflake`, which takes its endpoint from the account in its connection config.
+
+### `--snowflake string` (optional)
+
+Snowflake connection configuration for run recorder. For example, if the configuration is in a JSON file in the local directory, this option would be `--snowflake snowflake.json`. Optionally, add a comment saved to the database using `-c`. See [Snowflake](Configuring-PBench#snowflake).
+
+The recorder creates its `pbench_runs` and `pbench_queries` tables in the `database` and `schema` named in the config, both of which are required for it. It also doubles as the engine connection config when `--engine snowflake` is used without `--engine-config`.
+
+Only available in a binary built with the `snowflake` build tag; otherwise the run stops at startup with a message telling you to rebuild, rather than running the benchmark without recording it.
 
 ### `--trino`
 
