@@ -4,6 +4,8 @@ To install PBench, follow these steps.
 
 1. Download the latest release of the compiled executable PBench file from [PBench Releases](https://github.com/prestodb/pbench/releases). 
 
+   This link is deliberately the upstream `prestodb/pbench` repository: this fork publishes no release binaries of its own, so a release download will not include anything added here. Build from source (`make`) to get this fork's code. 
+
    For an Apple Silicon system, download `pbench_darwin_arm64.tar.gz`.
 
 2. (OS X only) Run the following command:  

@@ -207,7 +207,7 @@ All paths (table definitions, templates, output directories) are resolved relati
 
 ### Config File
 
-The config file specifies the workload, scale factor, file format, and compression method. An example config ([`cmd/genddl/config.json`](https://github.com/prestodb/pbench/blob/main/cmd/genddl/config.json)):
+The config file specifies the workload, scale factor, file format, and compression method. An example config ([`cmd/genddl/config.json`](https://github.com/sk112/pbench/blob/main/cmd/genddl/config.json)):
 
 ```json
 {
@@ -237,7 +237,7 @@ This defaults to TPC-DS. To generate DDL for a different workload (e.g., TPC-H),
 | `workload` | Presto connector/catalog name used in INSERT statements and schema naming | `"tpcds"` |
 | `workload_definition` | Subdirectory name under `definition/` containing table JSON files | `"tpc-ds"` |
 
-The command generates CREATE TABLE and INSERT scripts for all four schema variants (Hive/Iceberg x non-partitioned/partitioned). Pre-generated examples are available in [`cmd/genddl/generated-examples/`](https://github.com/prestodb/pbench/tree/main/cmd/genddl/generated-examples).
+The command generates CREATE TABLE and INSERT scripts for all four schema variants (Hive/Iceberg x non-partitioned/partitioned). Pre-generated examples are available in [`cmd/genddl/generated-examples/`](https://github.com/sk112/pbench/tree/main/cmd/genddl/generated-examples).
 
 ### Directory Layout
 
@@ -317,7 +317,7 @@ The default for `-P` varies, as its default is the number of CPU cores on the sy
 
 Use `--extract-plan` to extract the query plan JSON from each query info file and save it as a separate `.plan.json` file in the output directory. This is useful for offline plan analysis without needing a MySQL database.
 
-The input files are Presto query info JSON files, which are the responses from the Presto `/v1/query/{queryId}` API endpoint. These are also the files saved by `pbench run` when [`save_json`](https://github.com/prestodb/pbench/blob/main/benchmarks/save_json.json) is enabled.
+The input files are Presto query info JSON files, which are the responses from the Presto `/v1/query/{queryId}` API endpoint. These are also the files saved by `pbench run` when [`save_json`](https://github.com/sk112/pbench/blob/main/benchmarks/save_json.json) is enabled.
 
 ### Loading Snowflake Query Info Files
 
@@ -329,7 +329,7 @@ pbench loadjson --mysql mysql.json --record-run -c "snowflake medium" pbench-run
 ```
 
 **_NOTE:_**
-The `presto_query_*` event listener tables are **not** created automatically. Unlike `pbench_runs`, `pbench_queries` and `pbench_clusters`, which the MySQL run recorder creates on demand, these five tables come from [`stage/event_listener_ddl.sql`](https://github.com/prestodb/pbench/blob/main/stage/event_listener_ddl.sql) and have to be applied once by hand. If they are missing, the load creates the run row and then fails per file with `Error 1146 (42S02): Table '<database>.presto_query_statistics' doesn't exist`. The shipped DDL is qualified to a `presto_benchmarks` schema, so strip the prefix if your database is named something else:
+The `presto_query_*` event listener tables are **not** created automatically — and neither are `pbench_runs`, `pbench_queries` and `pbench_clusters`; see [Create the tables first](Configuring-PBench#create-the-tables-first). These five tables come from [`stage/event_listener_ddl.sql`](https://github.com/sk112/pbench/blob/main/stage/event_listener_ddl.sql) and have to be applied once by hand. If they are missing, the load creates the run row and then fails per file with `Error 1146 (42S02): Table '<database>.presto_query_statistics' doesn't exist`. The shipped DDL is qualified to a `presto_benchmarks` schema, so strip the prefix if your database is named something else:
 
 ```bash
 sed 's/presto_benchmarks\.//g' stage/event_listener_ddl.sql | mysql <your database>
@@ -465,7 +465,7 @@ pbench replay workload.csv -s http://presto-server:8080 -P 200
 
 Run `./pbench round --help` to see the online help for `pbench round`.
 
-Note: `pbench round` is an experimental feature that is not included in the default builds in [Releases](https://github.com/prestodb/pbench/releases).
+Note: `pbench round` is an experimental feature that is not included in the default builds in the upstream [Releases](https://github.com/prestodb/pbench/releases).
 
 ```
 The program will try to match every column in the first row to see which column has matching decimal.
@@ -549,11 +549,11 @@ pbench run \
 
 See [Running a Benchmark Against Snowflake](Configuring-PBench#running-a-benchmark-against-snowflake).
 
-The stage JSON files are composable building blocks. See the [`benchmarks/`](https://github.com/prestodb/pbench/tree/main/benchmarks) directory for the full set of available configurations, including:
+The stage JSON files are composable building blocks. See the [`benchmarks/`](https://github.com/sk112/pbench/tree/main/benchmarks) directory for the full set of available configurations, including:
 
-* [`benchmarks/tpch/`](https://github.com/prestodb/pbench/tree/main/benchmarks/tpch) - TPC-H queries and scale factors
-* [`benchmarks/tpc-ds/`](https://github.com/prestodb/pbench/tree/main/benchmarks/tpc-ds) - TPC-DS queries, power runs, and throughput streams
-* [`benchmarks/test/`](https://github.com/prestodb/pbench/tree/main/benchmarks/test) - Simple test stages demonstrating stage structure and scripts
+* [`benchmarks/tpch/`](https://github.com/sk112/pbench/tree/main/benchmarks/tpch) - TPC-H queries and scale factors
+* [`benchmarks/tpc-ds/`](https://github.com/sk112/pbench/tree/main/benchmarks/tpc-ds) - TPC-DS queries, power runs, and throughput streams
+* [`benchmarks/test/`](https://github.com/sk112/pbench/tree/main/benchmarks/test) - Simple test stages demonstrating stage structure and scripts
 
 ## pbench save
 

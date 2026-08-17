@@ -63,7 +63,7 @@ pbench genconfig default
 
 Parameter files are JSON files containing key-value pairs. All values are loaded into a generic `map[string]any` — there is no fixed schema, so you can add any keys you want.
 
-The built-in default is [`clusters/params.json`](https://github.com/prestodb/pbench/blob/main/clusters/params.json):
+The built-in default is [`clusters/params.json`](https://github.com/sk112/pbench/blob/main/clusters/params.json):
 
 ```json
 {
@@ -105,7 +105,7 @@ For example, add `"my_timeout_minutes": 60` to a parameter file, then use `{{ .m
 
 Each cluster size directory contains a `config.json` file that defines cluster-specific values like node count, memory, and instance types. These values are merged on top of the parameter file values, so cluster-specific keys override global parameters with the same name.
 
-Example [`clusters/small/config.json`](https://github.com/prestodb/pbench/blob/main/clusters/small/config.json):
+Example [`clusters/small/config.json`](https://github.com/sk112/pbench/blob/main/clusters/small/config.json):
 
 ```json
 {
@@ -147,12 +147,12 @@ If `params.json` has `"foo": 1` and `config.json` has `"foo": 2`, the template s
 
 | Cluster | config.json | README |
 |---------|-------------|--------|
-| small | [config.json](https://github.com/prestodb/pbench/blob/main/clusters/small/config.json) | [README](https://github.com/prestodb/pbench/blob/main/clusters/small) |
-| medium | [config.json](https://github.com/prestodb/pbench/blob/main/clusters/medium/config.json) | [README](https://github.com/prestodb/pbench/blob/main/clusters/medium) |
-| medium-ssd | [config.json](https://github.com/prestodb/pbench/blob/main/clusters/medium-ssd/config.json) | [README](https://github.com/prestodb/pbench/blob/main/clusters/medium-ssd) |
-| medium-spill | [config.json](https://github.com/prestodb/pbench/blob/main/clusters/medium-spill/config.json) | [README](https://github.com/prestodb/pbench/blob/main/clusters/medium-spill) |
-| large | [config.json](https://github.com/prestodb/pbench/blob/main/clusters/large/config.json) | [README](https://github.com/prestodb/pbench/blob/main/clusters/large) |
-| starburst-comp | [config.json](https://github.com/prestodb/pbench/blob/main/clusters/starburst-comp/config.json) | [README](https://github.com/prestodb/pbench/blob/main/clusters/starburst-comp) |
+| small | [config.json](https://github.com/sk112/pbench/blob/main/clusters/small/config.json) | [README](https://github.com/sk112/pbench/blob/main/clusters/small) |
+| medium | [config.json](https://github.com/sk112/pbench/blob/main/clusters/medium/config.json) | [README](https://github.com/sk112/pbench/blob/main/clusters/medium) |
+| medium-ssd | [config.json](https://github.com/sk112/pbench/blob/main/clusters/medium-ssd/config.json) | [README](https://github.com/sk112/pbench/blob/main/clusters/medium-ssd) |
+| medium-spill | [config.json](https://github.com/sk112/pbench/blob/main/clusters/medium-spill/config.json) | [README](https://github.com/sk112/pbench/blob/main/clusters/medium-spill) |
+| large | [config.json](https://github.com/sk112/pbench/blob/main/clusters/large/config.json) | [README](https://github.com/sk112/pbench/blob/main/clusters/large) |
+| starburst-comp | [config.json](https://github.com/sk112/pbench/blob/main/clusters/starburst-comp/config.json) | [README](https://github.com/sk112/pbench/blob/main/clusters/starburst-comp) |
 
 ## Writing Templates
 
@@ -279,7 +279,7 @@ This computes `floor(container_memory_gb * heap_size_percent_of_container_mem)` 
 
 ### Full `.prelude` source
 
-[`clusters/templates/.prelude`](https://github.com/prestodb/pbench/blob/main/clusters/templates/.prelude):
+[`clusters/templates/.prelude`](https://github.com/sk112/pbench/blob/main/clusters/templates/.prelude):
 
 ```
 {{ define "prelude" -}}
